@@ -21,7 +21,7 @@ On Windows (PowerShell):
 powershell -ExecutionPolicy Bypass -c "irm https://github.com/cemremengu/certview/releases/latest/download/certview-installer.ps1 | iex"
 ```
 
-The installers put `certview` in `~/.cargo/bin`. You can also download an archive for your platform from the [latest release](https://github.com/cemremengu/certview/releases/latest):
+The installers put `certview` in `~/.local/bin` (`%USERPROFILE%\.local\bin` on Windows) and add it to your `PATH` if needed; no Rust toolchain or admin rights required. You can also download an archive for your platform from the [latest release](https://github.com/cemremengu/certview/releases/latest):
 
 | Platform | File |
 | --- | --- |
