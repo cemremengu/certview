@@ -65,6 +65,16 @@ def test():
     assert report["trust"]["path"] == ["certview test root","server.test"]
     leaf = report["certificates"][0]
     assert leaf["ca"] is False and leaf["serial_number"] == "2A"
+    assert leaf["post_quantum"] == {"status": "no", "public_key": False, "signature": False}
+    assert "No — classical key and signature" in check("server.crt")
+    openssl("req", "-x509", "-newkey", "ML-DSA-65", "-nodes", "-days", "3", "-subj", "/CN=pq root",
+            "-keyout", "pq.key", "-out", "pq.pem")
+    openssl("x509", "-req", "-in", "server.csr", "-CA", "pq.pem", "-CAkey", "pq.key",
+            "-set_serial", "7", "-days", "2", "-out", "mixed.crt")
+    pq = json.loads(check("-j","pq.pem"))["certificates"][0]
+    assert pq["post_quantum"]["status"] == "ready" and pq["public_key"] == "ML-DSA-65", pq
+    assert "Yes — post-quantum key and signature" in check("pq.pem")
+    assert json.loads(check("-j","mixed.crt"))["certificates"][0]["post_quantum"]["status"] == "partial"
     assert leaf["sha256"] == json.loads(check("-j","binary.cer"))["certificates"][0]["sha256"]
     assert "Subject Alternative Names" in check("server.crt")
     assert "Key usage" in check("--no-color","-",data=der)

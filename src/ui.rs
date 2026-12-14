@@ -168,6 +168,14 @@ impl Page {
         self.field("Serial number", &c.serial_number, "");
         self.field("Signature", &c.signature_algorithm, "");
         self.field("Public key", &c.public_key, "");
+        let pq = &c.post_quantum;
+        let (status, code) = match pq.status {
+            "ready" => ("Yes — post-quantum key and signature", GOOD),
+            "partial" if pq.signature => ("Partial — post-quantum signature, classical key", WARN),
+            "partial" => ("Partial — post-quantum key, classical signature", WARN),
+            _ => ("No — classical key and signature", WARN),
+        };
+        self.field("PQC ready", status, code);
         if let Some(ca) = c.ca {
             let kind = if ca { "CA: TRUE" } else { "CA: FALSE" };
             let value = match c.path_length {

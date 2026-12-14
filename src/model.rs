@@ -35,6 +35,7 @@ pub struct Certificate {
     pub path_length: Option<u32>,
     pub key_usage: Option<String>,
     pub extended_key_usage: Vec<String>,
+    pub post_quantum: PostQuantum,
     pub sha1: String,
     pub sha256: String,
     pub extensions: Vec<Extension>,
@@ -42,6 +43,14 @@ pub struct Certificate {
     pub details: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pem: Option<String>,
+}
+/// Whether the certificate's key and signature resist attacks by quantum computers.
+#[derive(Serialize)]
+pub struct PostQuantum {
+    /// "ready" when both are post-quantum, "partial" when one is, "no" otherwise.
+    pub status: &'static str,
+    pub public_key: bool,
+    pub signature: bool,
 }
 #[derive(Serialize)]
 pub struct Extension {
@@ -97,6 +106,51 @@ fn fields(n: &X509NameRef) -> Vec<Field> {
         .collect()
 }
 
+/// Names post-quantum (or hybrid composite) algorithm identifiers.
+fn post_quantum(oid: &str) -> Option<&'static str> {
+    let nist = |arc: &str| oid.strip_prefix(arc).and_then(|n| n.parse::<u32>().ok());
+    if let Some(n) = nist("2.16.840.1.101.3.4.3.") {
+        return Some(match n {
+            17 => "ML-DSA-44",
+            18 => "ML-DSA-65",
+            19 => "ML-DSA-87",
+            20 => "SLH-DSA-SHA2-128s",
+            21 => "SLH-DSA-SHA2-128f",
+            22 => "SLH-DSA-SHA2-192s",
+            23 => "SLH-DSA-SHA2-192f",
+            24 => "SLH-DSA-SHA2-256s",
+            25 => "SLH-DSA-SHA2-256f",
+            26 => "SLH-DSA-SHAKE-128s",
+            27 => "SLH-DSA-SHAKE-128f",
+            28 => "SLH-DSA-SHAKE-192s",
+            29 => "SLH-DSA-SHAKE-192f",
+            30 => "SLH-DSA-SHAKE-256s",
+            31 => "SLH-DSA-SHAKE-256f",
+            32 => "HashML-DSA-44",
+            33 => "HashML-DSA-65",
+            34 => "HashML-DSA-87",
+            35..=46 => "HashSLH-DSA",
+            _ => return None,
+        });
+    }
+    if let Some(n) = nist("2.16.840.1.101.3.4.4.") {
+        return Some(match n {
+            1 => "ML-KEM-512",
+            2 => "ML-KEM-768",
+            3 => "ML-KEM-1024",
+            _ => return None,
+        });
+    }
+    match oid {
+        "1.2.840.113549.1.9.16.3.17" => Some("HSS/LMS"),
+        "1.3.6.1.5.5.7.6.34" => Some("XMSS"),
+        "1.3.6.1.5.5.7.6.35" => Some("XMSS^MT"),
+        _ => match nist("1.3.6.1.5.5.7.6.") {
+            Some(37..=54) => Some("Composite ML-DSA"),
+            _ => None,
+        },
+    }
+}
 fn iso(t: ASN1Time) -> String {
     let d = t.to_datetime();
     format!(
@@ -183,8 +237,13 @@ impl Certificate {
                 _ => {}
             }
         }
-        let public_key = match x.public_key() {
-            Ok(key) => {
+        let key_oid = cert.public_key().algorithm.algorithm.to_id_string();
+        let signature_oid = cert.signature_algorithm.algorithm.to_id_string();
+        let pq_key = post_quantum(&key_oid);
+        let pq_signature = post_quantum(&signature_oid).is_some();
+        let public_key = match (pq_key, x.public_key()) {
+            (Some(name), _) => name.to_owned(),
+            (None, Ok(key)) => {
                 let algorithm = match key.id() {
                     Id::RSA => "RSA".to_owned(),
                     Id::RSA_PSS => "RSA-PSS".into(),
@@ -192,11 +251,11 @@ impl Certificate {
                     Id::DSA => "DSA".into(),
                     Id::ED25519 => "Ed25519".into(),
                     Id::ED448 => "Ed448".into(),
-                    _ => cert.public_key().algorithm.algorithm.to_id_string(),
+                    _ => key_oid.clone(),
                 };
                 format!("{} ({} bits)", algorithm, key.bits())
             }
-            Err(_) => cert.public_key().algorithm.algorithm.to_id_string(),
+            (None, Err(_)) => key_oid.clone(),
         };
         let issued_to = if x.subject_name().entries().next().is_none() {
             alternative_names
@@ -222,12 +281,24 @@ impl Certificate {
             alternative_names,
             version: x.version() + 1,
             serial_number: hex(cert.raw_serial()),
-            signature_algorithm: x.signature_algorithm().object().to_string(),
+            signature_algorithm: match post_quantum(&signature_oid) {
+                Some(name) if name.starts_with("Composite") => name.to_owned(),
+                _ => x.signature_algorithm().object().to_string(),
+            },
             public_key,
             ca,
             path_length,
             key_usage,
             extended_key_usage,
+            post_quantum: PostQuantum {
+                status: match (pq_key.is_some(), pq_signature) {
+                    (true, true) => "ready",
+                    (false, false) => "no",
+                    _ => "partial",
+                },
+                public_key: pq_key.is_some(),
+                signature: pq_signature,
+            },
             extensions,
             sha1: hex(&x.digest(MessageDigest::sha1())?),
             sha256: hex(&x.digest(MessageDigest::sha256())?),
@@ -254,5 +325,18 @@ mod tests {
         assert_eq!(validity(2, 5, 5), "valid");
         assert_eq!(validity(2, 5, 6), "expired");
         assert_eq!(validity(5, 2, 3), "invalid_interval");
+    }
+    #[test]
+    fn post_quantum_identifiers() {
+        assert_eq!(post_quantum("2.16.840.1.101.3.4.3.18"), Some("ML-DSA-65"));
+        assert_eq!(
+            post_quantum("2.16.840.1.101.3.4.3.26"),
+            Some("SLH-DSA-SHAKE-128s")
+        );
+        assert_eq!(post_quantum("2.16.840.1.101.3.4.4.2"), Some("ML-KEM-768"));
+        assert_eq!(post_quantum("1.3.6.1.5.5.7.6.37"), Some("Composite ML-DSA"));
+        assert_eq!(post_quantum("2.16.840.1.101.3.4.3.2"), None); // DSA with SHA-256
+        assert_eq!(post_quantum("1.2.840.113549.1.1.11"), None); // sha256WithRSAEncryption
+        assert_eq!(post_quantum("1.3.6.1.5.5.7.6.36"), None);
     }
 }
