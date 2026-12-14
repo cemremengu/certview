@@ -103,7 +103,7 @@ impl Args {
                         continue;
                     }
                     x if x.starts_with('-') && x != "-" => {
-                        return Err(format!("unknown option {x} (see --help)").into())
+                        return Err(format!("unknown option {x} (see --help)").into());
                     }
                     _ => {}
                 }

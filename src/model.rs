@@ -1,9 +1,9 @@
-use crate::{input::Trust, Result};
+use crate::{Result, input::Trust};
 use openssl::{
     hash::MessageDigest,
     nid::Nid,
     pkey::Id,
-    x509::{X509NameRef, X509},
+    x509::{X509, X509NameRef},
 };
 use serde::Serialize;
 use std::net::{Ipv4Addr, Ipv6Addr};

@@ -3,9 +3,9 @@ use openssl::{
     ssl::{SslConnector, SslMethod, SslVerifyMode},
     stack::Stack,
     x509::{
+        X509, X509PurposeId, X509StoreContext,
         store::X509StoreBuilder,
         verify::{X509CheckFlags, X509VerifyParam},
-        X509PurposeId, X509StoreContext, X509,
     },
 };
 use serde::Serialize;
@@ -82,11 +82,11 @@ pub fn load(source: &str) -> Result<(Vec<X509>, Option<String>)> {
     if source == "-" {
         return Ok((read(io::stdin().lock())?, None));
     }
-    if let Some((host, port)) = endpoint(source) {
-        // Windows may report an invalid filename for host:port.
-        if !Path::new(source).exists() {
-            return Ok((remote(host, port)?, Some(host.into())));
-        }
+    // Windows may report an invalid filename for host:port.
+    if let Some((host, port)) = endpoint(source)
+        && !Path::new(source).exists()
+    {
+        return Ok((remote(host, port)?, Some(host.into())));
     }
     Ok((file(source)?, None))
 }
@@ -102,10 +102,7 @@ fn remote(host: &str, port: u16) -> Result<Vec<X509>> {
                 .map_err(|e| last = Some(e))
                 .ok()
         })
-        .ok_or_else(|| {
-            last.map(|e| e.to_string())
-                .unwrap_or("no address found".into())
-        })?;
+        .ok_or_else(|| last.map_or_else(|| "no address found".into(), |e| e.to_string()))?;
     tcp.set_read_timeout(Some(timeout))?;
     tcp.set_write_timeout(Some(timeout))?;
     // Capture even an expired chain. Send no application data. verify() performs
@@ -123,7 +120,7 @@ fn remote(host: &str, port: u16) -> Result<Vec<X509>> {
     if chain.is_empty() {
         return Err("empty TLS certificate chain".into());
     }
-    Ok(chain.iter().map(|cert| cert.to_owned()).collect())
+    Ok(chain.iter().map(ToOwned::to_owned).collect())
 }
 
 #[derive(Serialize)]

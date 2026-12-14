@@ -1,7 +1,7 @@
 use crate::{
+    Mode, Result,
     input::Trust,
     model::{Certificate, Report},
-    Mode, Result,
 };
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
@@ -169,10 +169,11 @@ impl Page {
         self.field("Signature", &c.signature_algorithm, "");
         self.field("Public key", &c.public_key, "");
         if let Some(ca) = c.ca {
-            let mut value = if ca { "CA: TRUE" } else { "CA: FALSE" }.to_owned();
-            if let Some(limit) = c.path_length {
-                value.push_str(&format!(", path length {limit}"));
-            }
+            let kind = if ca { "CA: TRUE" } else { "CA: FALSE" };
+            let value = match c.path_length {
+                Some(limit) => format!("{kind}, path length {limit}"),
+                None => kind.to_owned(),
+            };
             self.field("Basic constraints", &value, "");
         }
         if let Some(usage) = &c.key_usage {
@@ -333,10 +334,9 @@ pub fn browse(r: &Report, color: bool) -> Result<()> {
         queue!(out, MoveTo(0, rows - 1))?;
         write!(out, "{}", paint(&controls, "36", color))?;
         out.flush()?;
-        if let Event::Key(key) = event::read()? {
-            if key.kind == KeyEventKind::Release {
-                continue;
-            }
+        if let Event::Key(key) = event::read()?
+            && key.kind != KeyEventKind::Release
+        {
             match key.code {
                 KeyCode::Esc | KeyCode::Char('q') => break,
                 KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => break,

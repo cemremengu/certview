@@ -1,7 +1,8 @@
 [package]
 name = "certview"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
+rust-version = "1.88"
 description = "Read-only X.509 certificate viewer for the terminal"
 
 [features]
