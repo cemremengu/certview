@@ -36,4 +36,6 @@ jobs:
 
       - name: Smoke test
         if: runner.os == 'Linux'
-        run: python3 tests/smoke.py target/release/certview
+        run: |
+          cargo build --release --locked
+          python3 tests/smoke.py target/release/certview
