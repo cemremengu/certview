@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Read-only X.509 certificate viewer for the terminal"
+repository = "https://github.com/cemremengu/certview"
 
 [features]
 default = ["bundled"]
@@ -21,3 +22,8 @@ unicode-width = "0.2"
 [profile.release]
 strip = true
 opt-level = "s"
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"

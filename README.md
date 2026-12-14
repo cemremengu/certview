@@ -9,17 +9,27 @@ certview --tui server.crt
 
 ## Install
 
-Download the binary for your platform from the [latest release](https://github.com/cemremengu/certview/releases/latest):
+On Linux and macOS:
+
+```sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/cemremengu/certview/releases/latest/download/certview-installer.sh | sh
+```
+
+On Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/cemremengu/certview/releases/latest/download/certview-installer.ps1 | iex"
+```
+
+The installers put `certview` in `~/.cargo/bin`. You can also download an archive for your platform from the [latest release](https://github.com/cemremengu/certview/releases/latest):
 
 | Platform | File |
 | --- | --- |
-| Linux x86-64 | `certview-linux-x86_64` |
-| Linux ARM64 | `certview-linux-arm64` |
-| macOS Intel | `certview-macos-x86_64` |
-| macOS Apple silicon | `certview-macos-arm64` |
-| Windows x64 | `certview-windows-x86_64.exe` |
-
-Rename it to `certview` (`certview.exe` on Windows) and put it on your PATH. On Linux and macOS, also run `chmod +x certview`.
+| Linux x86-64 | `certview-x86_64-unknown-linux-gnu.tar.xz` |
+| Linux ARM64 | `certview-aarch64-unknown-linux-gnu.tar.xz` |
+| macOS Intel | `certview-x86_64-apple-darwin.tar.xz` |
+| macOS Apple silicon | `certview-aarch64-apple-darwin.tar.xz` |
+| Windows x64 | `certview-x86_64-pc-windows-msvc.zip` |
 
 Or build from source with Rust 1.88 or later:
 
@@ -52,4 +62,6 @@ cargo test --release
 python3 tests/smoke.py target/release/certview
 ```
 
-To release, set the version in `Cargo.toml` and push a matching tag, such as `v0.1.0`. GitHub Actions builds the binaries and publishes the release.
+Releases are built with [dist](https://github.com/axodotdev/cargo-dist). Its settings are in `dist-workspace.toml`, and `.github/workflows/release.yml` is generated from them. After changing the settings, run `dist generate` (or `dist init` to upgrade dist), and do not edit the workflow by hand.
+
+To release, set the version in `Cargo.toml` and push a matching tag, such as `v0.1.0`. GitHub Actions builds the archives and installers and publishes the release. Run `dist plan` to preview what a release will contain.
